@@ -1,5 +1,5 @@
 // Position math and the payoff chart, shared by the strategy builder and the paper account.
-import { el, inr0, srs } from './util.js';
+import { el, inr0, rs, srs } from './util.js';
 import { bs, npdf, yearsTo } from './bs.js';
 
 // leg: { type, strike, expiry, qty (signed units), entry, iv (decimal) }
@@ -34,6 +34,15 @@ export function analyze(legs, spot, atmIv, r = 0.06) {
   let pop = 0, ev = 0; const v = atmIv, T = first;
   for (let z = -5; z <= 5; z += 0.01) { const w = npdf(z) * 0.01; const St = spot * Math.exp((r - v * v / 2) * T + v * Math.sqrt(T) * z); const p = f(St); if (p > 0) pop += w; ev += w * p; }
   return { maxP, maxL, be, pop, ev, firstExpiryYears: first };
+}
+
+// The trade in plain words, from analyze()'s result and the net premium (+ received, − paid). risky = losses have no limit.
+export function planSummary({ maxP, maxL, pop }, net, { mixedExpiry = false } = {}) {
+  const upfront = net >= 0 ? `You receive ${rs(net)} upfront, and margin stays blocked while the trade is open.` : `You pay ${rs(-net)} upfront.`;
+  const lose = maxL === -Infinity ? 'there is no limit to what you can lose if the index moves hard against you' : maxL >= 0 ? 'it shows no loss' : `the most you can lose is ${rs(-maxL)}`;
+  const make = maxP === Infinity ? 'there is no ceiling on what you can make' : maxP <= 0 ? 'it shows no profit at any index level' : `the most you can make is ${rs(maxP)}`;
+  const odds = `At today's option prices it ends in profit about ${Math.round(pop * 100)} times in 100. That is what prices imply, not a forecast.`;
+  return { text: `${upfront} ${mixedExpiry ? 'At the first expiry' : 'At expiry'}, ${lose}, and ${make}. ${odds}`, risky: maxL === -Infinity };
 }
 
 export function greeks(legs, spot, r = 0.06) {

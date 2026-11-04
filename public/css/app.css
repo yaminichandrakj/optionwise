@@ -52,13 +52,13 @@ button.pill:not(:disabled):hover { color: #fff; background: #0E0E0E; }
 .tickers { display: flex; gap: 6px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; --fl: #000; --fr: #000; -webkit-mask-image: linear-gradient(to right, var(--fl), #000 40px, #000 calc(100% - 40px), var(--fr)); mask-image: linear-gradient(to right, var(--fl), #000 40px, #000 calc(100% - 40px), var(--fr)); }
 .tickers::-webkit-scrollbar { display: none; }
 .tickers.fade-l { --fl: transparent; } .tickers.fade-r { --fr: transparent; }
-.tick { flex: none; border: 1px solid var(--pane-line); background: var(--pane); box-shadow: var(--hi); border-radius: 9px; padding: 4px 12px 5px; text-align: left; cursor: pointer; display: grid; grid-template-columns: auto auto; column-gap: 8px; align-items: baseline; line-height: 1.35; transition: border-color .16s var(--ease), background .16s var(--ease), box-shadow .16s var(--ease); }
-.tick:hover { border-color: #383838; }
-.tick:active { transform: translateY(1px); }
-/* The chosen index is lit: a silver bar along its bottom edge, like a pressed key's indicator. */
-.tick.on { border-color: #3C3C3C; background: linear-gradient(180deg, #1C1C1C, #131313); box-shadow: var(--hi), inset 0 -2px 0 var(--accent); }
+.tick { flex: none; min-width: 156px; border: 1px solid var(--line); background: var(--panel-2); border-radius: 9px; padding: 6px 12px; text-align: left; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: baseline; line-height: 1.35; transition: border-color .16s var(--ease), background .16s var(--ease); }
+.tick:hover { border-color: #383838; background: #1D1D1D; }
+/* Header cards are flat and even; the chosen index stands out by a lighter tone. */
+.tick.on { background: #242424; border-color: #4A4A4A; }
+.tick.on .n { color: var(--fg); }
 /* India VIX block: the mood word carries the colour. */
-.vix { flex: none; display: grid; gap: 0; padding: 4px 12px 5px 12px; border: 1px solid var(--pane-line); border-radius: 9px; background: var(--pane); box-shadow: var(--hi); line-height: 1.35; cursor: default; }
+.vix { flex: none; display: grid; gap: 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); line-height: 1.35; cursor: default; }
 .vix .n { display: flex; align-items: center; gap: 8px; font-size: .72rem; color: var(--muted); }
 .vix .mood { display: inline-flex; align-items: center; gap: 5px; font-size: .68rem; font-weight: 600; padding: 0 7px 0 6px; border-radius: 5px; background: var(--well); box-shadow: var(--sunk); color: #D4D4D4; }
 .vix .mood::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #BDBDBD; }
@@ -70,12 +70,12 @@ button.pill:not(:disabled):hover { color: #fff; background: #0E0E0E; }
 .vix.fearful .mood::before { background: var(--down); box-shadow: 0 0 6px var(--down); }
 .tick.static { cursor: default; }
 .tick .n { font-size: .72rem; color: var(--muted); grid-column: 1 / -1; font-weight: 500; }
-.tick .v { font-family: var(--mono); font-weight: 600; font-size: .92rem; }
-.tick .c { font-family: var(--mono); font-size: .76rem; }
+.tick .v { font-family: var(--mono); font-weight: 600; font-size: .98rem; }
+.tick .c { font-family: var(--mono); font-size: .76rem; justify-self: end; }
 .flash-up { animation: fu .8s; } .flash-down { animation: fd .8s; }
 @keyframes fu { from { background: var(--up-soft); } } @keyframes fd { from { background: var(--down-soft); } }
-.acct { flex: none; border: 1px solid var(--pane-line); background: var(--pane); box-shadow: var(--hi); border-radius: 9px; padding: 4px 12px 5px; cursor: pointer; text-align: right; display: grid; line-height: 1.35; transition: border-color .16s var(--ease); }
-.acct:hover { border-color: #383838; } .acct:active { transform: translateY(1px); }
+.acct { flex: none; border: 1px solid var(--line); background: var(--panel-2); border-radius: 9px; padding: 6px 12px; cursor: pointer; text-align: right; display: grid; line-height: 1.35; transition: border-color .16s var(--ease), background .16s var(--ease); }
+.acct:hover { border-color: #383838; background: #1D1D1D; }
 .acct .k { font-size: .72rem; color: var(--muted); }
 .acct .v { font-family: var(--mono); font-weight: 600; font-size: .95rem; }
 /* Session: market open/closed (or the replay day) above a ticking IST clock. */
@@ -211,6 +211,20 @@ tbody tr:hover td { background: var(--panel-2); }
 .x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 1.25rem; border-radius: 6px; min-width: 32px; min-height: 32px; }
 .x:hover { color: var(--down); background: var(--down-soft); }
 .heat td { text-align: center; }
+/* The trade in one plain paragraph, beside the button that places it. */
+.st-foot { display: flex; align-items: center; gap: 12px 20px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--well); }
+.st-foot.risky { background: var(--down-soft); border-color: color-mix(in srgb, var(--down) 55%, var(--line)); }
+.st-plain { flex: 1; max-width: 95ch; line-height: 1.5; }
+.st-foot .btn { flex: none; margin-left: auto; min-height: 40px; padding-inline: 20px; }
+@media (max-width: 720px) { .st-foot { flex-direction: column; align-items: stretch; } .st-foot .btn { margin-left: 0; } }
+.st-cols { align-items: stretch; }
+.st-sliders { display: grid; gap: 12px 24px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 12px; }
+@media (max-width: 720px) { .st-sliders { grid-template-columns: minmax(0, 1fr); } }
+.st-slider { display: grid; gap: 4px; min-width: 0; }
+.st-slider-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.st-slider input { width: 100%; margin: 0; }
+.st-slider .mono { white-space: nowrap; }
+.st-heat-note { margin: 4px 0 10px; }
 
 /* Ticket dialog */
 dialog#ticket, dialog.sheet, dialog.exit-rule-dialog { border: 1px solid #2A2A2A; border-radius: 16px; padding: 0; width: min(460px, calc(100vw - 24px)); background: linear-gradient(180deg, #141414, #0E0E0E); color: var(--fg); box-shadow: var(--hi), 0 24px 64px rgba(0, 0, 0, .8); }
@@ -386,6 +400,8 @@ td.wrap { white-space: normal; min-width: 180px; }
 .transport button:disabled { opacity: .42; cursor: not-allowed; }
 .transport .play { min-width: 68px; margin-left: 4px; }
 .transport .play.on { background: linear-gradient(180deg, #F7F7F7, #D9D9D9); border-color: #F2F2F2; color: var(--on-accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), var(--lift); }
+/* On narrow screens the header and tabs scroll away, so a sticky bar would hang mid-screen over the page. */
+@media (max-width: 720px) { .replay-bar { position: static; } }
 .replay-bar[hidden] { display: none; }
 .replay-bar .sp { flex: 1; }
 .replay-bar .rp-date { font-family: var(--display); font-size: 1rem; white-space: nowrap; }

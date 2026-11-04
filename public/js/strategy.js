@@ -3,7 +3,7 @@ import { api, el, $, inr0, inr2, rs, srs, pts, store, toast, fmtExpiry, fmtLeft 
 import { term } from './glossary.js';
 import { S, on, emit, cfg, loadChain, loadExpiries, analysisExpiry } from './state.js';
 import { yearsTo, bs, now } from './bs.js';
-import { analyze, greeks, drawPayoff, pnlAt, payoffLegend } from './payoff.js';
+import { analyze, greeks, drawPayoff, pnlAt, payoffLegend, planSummary } from './payoff.js';
 import * as ticket from './ticket.js';
 
 const PRESETS = [
@@ -42,21 +42,29 @@ export function init(sec) {
     el('div', { class: 'panel' },
       el('div', { class: 'panel-h' }, el('h2', { id: 'stTitle', text: 'Strategy builder' }), el('span', { class: 'sp' }),
         el('label', { class: 'note', for: 'stPreset', text: 'Start from' }), sel,
-        el('button', { class: 'btn ghost sm', type: 'button', text: 'Add a leg', onclick: addBlank }),
-        el('button', { class: 'btn ghost sm', type: 'button', text: 'Clear', onclick: () => { legs = []; preset = 'custom'; placed = null; save(); renderAll(); } }),
-        el('button', { class: 'btn', type: 'button', id: 'stPlace', text: 'Place as paper trade', onclick: placeAll })),
+        el('button', { class: 'btn ghost', type: 'button', text: 'Add a leg', onclick: addBlank }),
+        el('button', { class: 'btn ghost', type: 'button', text: 'Clear', onclick: () => { legs = []; preset = 'custom'; placed = null; save(); renderAll(); } })),
       el('p', { class: 'note', id: 'stBlurb', style: { marginBottom: '10px' } }),
       el('div', { class: 'tw' }, el('table', { class: 'legs', id: 'stLegs' })),
+      el('div', { class: 'st-foot', id: 'stFoot', hidden: true },
+        el('p', { class: 'st-plain', id: 'stPlain' }),
+        el('button', { class: 'btn', type: 'button', id: 'stPlace', text: 'Place as paper trade', onclick: placeAll })),
     ),
-    el('div', { class: 'cols' },
+    el('div', { class: 'cols st-cols' },
       el('div', { class: 'panel' }, el('div', { class: 'panel-h' }, el('h2', { text: 'Profit and loss by index level' }), el('span', { class: 'sp' }), el('span', { class: 'note', id: 'stExp' })),
         payoffLegend('Before expiry'), el('div', { class: 'svgchart', id: 'stChart', style: { marginTop: '8px' } }),
-        el('div', { style: { display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap', marginTop: '8px' }, id: 'stSlider' },
-          el('label', { class: 'note', for: 'stDays', text: 'Show the dashed curve after' }), el('input', { type: 'range', id: 'stDays', min: '0', max: '0', value: '0', style: { flex: '1 1 160px' }, oninput: (e) => { days = +e.target.value; renderCalc(); } }), el('span', { class: 'mono', id: 'stDaysOut', text: 'today' }),
-          el('label', { class: 'note', for: 'stIv', text: 'What if IV changes?' }), el('input', { type: 'range', id: 'stIv', min: '-10', max: '10', step: '1', value: '0', style: { flex: '1 1 120px' }, oninput: (e) => { ivShift = +e.target.value; renderCalc(); } }), el('span', { class: 'mono', id: 'stIvOut', text: 'unchanged' }))),
+        el('div', { class: 'st-sliders', id: 'stSlider' },
+          el('div', { class: 'st-slider' },
+            el('div', { class: 'st-slider-h' }, el('label', { class: 'note', for: 'stDays', text: 'Show the dashed curve after' }), el('span', { class: 'mono', id: 'stDaysOut', text: 'today' })),
+            el('input', { type: 'range', id: 'stDays', min: '0', max: '0', value: '0', oninput: (e) => { days = +e.target.value; renderCalc(); } })),
+          el('div', { class: 'st-slider' },
+            el('div', { class: 'st-slider-h' }, el('label', { class: 'note', for: 'stIv', text: 'What if IV changes?' }), el('span', { class: 'mono', id: 'stIvOut', text: 'unchanged' })),
+            el('input', { type: 'range', id: 'stIv', min: '-10', max: '10', step: '1', value: '0', oninput: (e) => { ivShift = +e.target.value; renderCalc(); } })))),
       el('div', { class: 'panel' }, el('h2', { text: 'The numbers', style: { marginBottom: '10px' } }), el('div', { class: 'grid', id: 'stMetrics', style: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' } }))),
-    el('div', { class: 'cols' },
-      el('div', { class: 'panel' }, el('div', { class: 'panel-h' }, el('h2', { text: 'What if the index moves?' }), el('span', { class: 'note', id: 'stHeatNote', text: 'Rupee P&L for the whole position, with implied volatility unchanged.' })), el('p', { class: 'note', text: 'The IV slider shifts every leg by the same amount. IV moves option prices before expiry; at expiry, only the index level determines the payoff. A 5-point IV rise means 15% to 20%.' }), el('div', { class: 'tw' }, el('table', { class: 'heat', id: 'stHeat' }))),
+    el('div', { class: 'cols st-cols' },
+      el('div', { class: 'panel' }, el('h2', { text: 'What if the index moves?' }),
+        el('p', { class: 'note st-heat-note' }, el('span', { id: 'stHeatNote', text: 'Rupee P&L for the whole position, with implied volatility unchanged.' }), ' The IV slider shifts every leg by the same amount. IV moves prices before expiry; at expiry, only the index level matters. A 5-point IV rise means 15% to 20%.'),
+        el('div', { class: 'tw' }, el('table', { class: 'heat', id: 'stHeat' }))),
       el('div', { class: 'panel' }, el('h2', { text: 'How it reacts (Greeks)', style: { marginBottom: '10px' } }), el('div', { class: 'grid', id: 'stGreeks', style: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' } }))),
   );
   on('addLeg', (l) => {
@@ -209,7 +217,7 @@ async function fetchMargin() {
 
 function renderCalc() {
   const m = model(); const chart = $('#stChart');
-  if (!m) { drawPayoff(chart, [], {}); $('#stExp').textContent = ''; $('#stSlider').hidden = true; $('#stMetrics').replaceChildren(); $('#stGreeks').replaceChildren(); $('#stHeat').replaceChildren(); return; }
+  if (!m) { drawPayoff(chart, [], {}); $('#stExp').textContent = ''; $('#stSlider').hidden = true; $('#stFoot').hidden = true; const blank = (text) => el('p', { class: 'note', style: { gridColumn: '1 / -1' }, text }); $('#stMetrics').replaceChildren(blank('Add a leg to see the cost, the odds and the most you could make or lose.')); $('#stGreeks').replaceChildren(blank('Add a leg to see how the position reacts.')); $('#stHeat').replaceChildren(); return; }
   const firstExp = legs.map((l) => l.expiry).sort()[0]; const dleft = Math.max(0, Math.floor(yearsTo(firstExp) * 365));
   const sl = $('#stDays'); sl.max = String(dleft); if (days > dleft) days = dleft; sl.value = String(days); $('#stSlider').hidden = dleft < 1;
   const ivSlider = $('#stIv'), minIvShift = Math.max(-10, Math.ceil(1 - Math.min(...m.pl.map((l) => l.iv * 100))));
@@ -220,25 +228,27 @@ function renderCalc() {
   $('#stIvOut').textContent = ivShift === 0 ? 'unchanged' : `${ivShift > 0 ? '+' : '−'}${Math.abs(ivShift)} vol pts`;
   const a = analyze(m.pl, m.spot, m.atmIv, m.r);
   const net = m.pl.reduce((s, l) => s - l.qty * l.entry, 0);
-  const stat = (k, v, cls, s) => el('div', { class: 'stat' }, el('div', { class: 'k' }, term(k)), el('div', { class: 'v ' + (cls || ''), text: v }), s ? el('div', { class: 's', text: s }) : null);
+  const plain = planSummary(a, net, { mixedExpiry: new Set(legs.map((l) => l.expiry)).size > 1 });
+  $('#stFoot').hidden = false; $('#stFoot').classList.toggle('risky', plain.risky); $('#stPlain').textContent = plain.text;
+  const stat =(k, v, cls, s) => el('div', { class: 'stat' }, el('div', { class: 'k' }, term(k)), el('div', { class: 'v ' + (cls || ''), text: v }), s ? el('div', { class: 's', text: s }) : null);
   const rr = a.maxP === Infinity || a.maxL === -Infinity || a.maxL >= 0 ? '—' : `${(a.maxP / Math.abs(a.maxL)).toFixed(2)} : 1`;
   const mg = margin && !margin.error ? Math.max(0, margin.marginAfter - margin.marginBefore) : null;
   $('#stMetrics').replaceChildren(
-    stat(net >= 0 ? 'Credit received' : 'Cost to enter', rs(Math.abs(net)), net >= 0 ? 'up' : '', net >= 0 ? 'Paid to you upfront' : 'You pay this upfront'),
-    stat('Chance of profit', `${Math.round(a.pop * 100)}%`, '', 'Base case at expiry using today\'s IV; the IV slider changes scenarios only, not this estimate'),
-    stat('Max profit', a.maxP === Infinity ? 'Unlimited' : rs(a.maxP), 'up'),
-    stat('Max loss', a.maxL === -Infinity ? 'Unlimited' : rs(a.maxL), 'down', a.maxL === -Infinity ? 'Needs a hard stop-loss' : ''),
-    stat('Breakeven', a.be.length ? a.be.map((b) => pts(b)).join(' / ') : '—', '', 'Index level where the expiry line crosses zero'),
-    stat('Reward to risk', rr),
-    stat('Margin needed', mg == null ? (margin?.error ? 'Unavailable' : '…') : rs(mg), '', 'Estimate, from your paper account'),
-    stat('Average outcome', srs(a.ev), a.ev >= 0 ? 'up' : 'down', 'If implied volatility is right. Negative is the cost of the bid–ask spread and fair pricing.'),
+    stat(net >= 0 ? 'Credit received' : 'Cost to enter', rs(Math.abs(net)), net >= 0 ? 'up' : '', 'Upfront'),
+    stat('Chance of profit', `${Math.round(a.pop * 100)}%`, '', 'At today\'s IV'),
+    stat('Max profit', a.maxP === Infinity ? 'Unlimited' : rs(a.maxP), 'up', 'At expiry'),
+    stat('Max loss', a.maxL === -Infinity ? 'Unlimited' : rs(a.maxL), 'down', a.maxL === -Infinity ? 'Needs a hard stop-loss' : 'At expiry'),
+    stat('Breakeven', a.be.length ? a.be.map((b) => pts(b)).join(' / ') : '—', '', 'Index level at expiry'),
+    stat('Reward to risk', rr, '', 'Max profit ÷ max loss'),
+    stat('Margin needed', mg == null ? (margin?.error ? 'Unavailable' : '…') : rs(mg), '', 'Estimate'),
+    stat('Average outcome', srs(a.ev), a.ev >= 0 ? 'up' : 'down', 'If today\'s IV is right'),
   );
   const g = greeks(m.pl, m.spot, m.r);
   $('#stGreeks').replaceChildren(
-    stat('Delta', srs(g.delta), g.delta >= 0 ? 'up' : 'down', 'Current IV; gain for each 1-point rise in the index'),
-    stat('Theta', `${srs(g.theta)} / day`, g.theta >= 0 ? 'up' : 'down', g.theta >= 0 ? 'Time is on your side' : 'Time costs you this each day'),
-    stat('Vega', srs(g.vega), g.vega >= 0 ? 'up' : 'down', 'Gain if implied volatility rises 1 point'),
-    stat('Gamma', g.gamma.toFixed(3), '', 'How quickly delta changes as the index moves'),
+    stat('Delta', srs(g.delta), g.delta >= 0 ? 'up' : 'down', 'Per index point'),
+    stat('Theta', `${srs(g.theta)} / day`, g.theta >= 0 ? 'up' : 'down', g.theta >= 0 ? 'Time is on your side' : 'Time costs you this'),
+    stat('Vega', srs(g.vega), g.vega >= 0 ? 'up' : 'down', 'Per IV point'),
+    stat('Gamma', g.gamma.toFixed(3), '', 'Change in delta'),
   );
   const moves = [-3, -2, -1, -0.5, 0, 0.5, 1, 2, 3];
   const mid = Math.floor(dleft / 2);
