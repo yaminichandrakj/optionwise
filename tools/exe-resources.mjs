@@ -3,39 +3,43 @@
 // walker, a rasterizer for the icon and a PNG encoder on top of zlib.
 import zlib from 'node:zlib';
 
-// ---- Icon artwork: a near-black tile with a teal glow and a payoff line (flat, then rising) ----
-// Coordinates are in a 0..1 square. Matches public/icons (see the web-asset-generator source).
-const TILE = [15, 15, 15], EDGE = [52, 52, 52], WHITE = [237, 237, 237], TEAL = [14, 196, 160];
-const FLAT = [[0.19, 0.68], [0.46, 0.68]], RISE = [[0.46, 0.68], [0.8, 0.29]];
+// ---- Icon artwork: a payoff chart. Loss in red below the zero line, profit in green above it, break-even marked ----
+// Coordinates are in a 0..1 square. Same drawing as public/icons.
+const TILE = [11, 12, 14], ZERO = [141, 146, 156], RED = [239, 83, 80], GREEN = [31, 192, 154], WHITE = [255, 255, 255];
+const LOW = 0.68, MID = 0.512, KINK = [0.441, LOW], EVEN = [0.598, MID], TOP = [0.891, 0.197];
+const LOSS = [[[0.098, LOW], KINK], [KINK, EVEN]], GAIN = [[EVEN, TOP]];
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 function segDist(px, py, [[ax, ay], [bx, by]]) {
   const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
   return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 }
-function roundRectDist(px, py, r) { // signed distance to a rounded square inset slightly from the edges
-  const inset = 0.03, h = 0.5 - inset, qx = Math.abs(px - 0.5) - h + r, qy = Math.abs(py - 0.5) - h + r;
+function roundRectDist(px, py, r) { // signed distance to a rounded square
+  const h = 0.5, qx = Math.abs(px - 0.5) - h + r, qy = Math.abs(py - 0.5) - h + r;
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
 }
+const lineY = (u) => (u < KINK[0] ? LOW : u < EVEN[0] ? LOW - ((u - KINK[0]) / (EVEN[0] - KINK[0])) * (LOW - MID) : MID - ((u - EVEN[0]) / (TOP[0] - EVEN[0])) * (MID - TOP[1]));
 
-// Tile fill: dark vertical gradient with a soft teal glow towards the top right.
-function tileColor(u, v) {
-  const base = 26 - 12 * v, glow = Math.max(0, 1 - Math.hypot(u - 0.8, v - 0.3) / 0.6) * 0.28;
-  return [base + (TEAL[0] - base) * glow, base + (TEAL[1] - base) * glow, base + 1 + (TEAL[2] - base) * glow];
+function colorAt(u, v, stroke) {
+  const near = (segs) => Math.min(...segs.map((s) => segDist(u, v, s)));
+  if (Math.hypot(u - EVEN[0], v - EVEN[1]) < stroke * 0.87) return WHITE;
+  if (near(GAIN) < stroke / 2) return GREEN;
+  if (near(LOSS) < stroke / 2) return RED;
+  if (u > 0.098 && u < 0.902 && Math.abs(v - MID) < 0.01) return ZERO;
+  if (u > 0.098 && u < EVEN[0] && v > MID && v < lineY(u)) return mix(TILE, RED, 0.38);
+  if (u > EVEN[0] && u < 0.902 && v < MID && v > lineY(Math.min(u, TOP[0]))) return mix(TILE, GREEN, 0.4);
+  return TILE;
 }
 
 // RGBA pixels, top row first. 4x4 supersampling for smooth edges.
 export function drawIcon(size) {
-  const px = Buffer.alloc(size * size * 4), n = 4;
-  const stroke = size <= 24 ? 0.13 : 0.095, edge = Math.max(1 / size, 0.012);
+  const px = Buffer.alloc(size * size * 4), n = 4, stroke = size <= 24 ? 0.115 : 0.078;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     let r = 0, g = 0, b = 0, a = 0;
     for (let sy = 0; sy < n; sy++) for (let sx = 0; sx < n; sx++) {
       const u = (x + (sx + 0.5) / n) / size, v = (y + (sy + 0.5) / n) / size;
-      const d = roundRectDist(u, v, 0.22);
-      if (d > 0) continue;
-      let c = d > -edge ? EDGE : tileColor(u, v);
-      if (segDist(u, v, RISE) < stroke / 2) c = TEAL;
-      else if (segDist(u, v, FLAT) < stroke / 2) c = WHITE;
+      if (roundRectDist(u, v, 0.227) > 0) continue;
+      const c = colorAt(u, v, stroke);
       r += c[0]; g += c[1]; b += c[2]; a++;
     }
     const i = (y * size + x) * 4;
