@@ -13,7 +13,7 @@ import { AngelOneProvider } from './lib/angelone.js';
 import { BrokerManager } from './lib/brokers.js';
 import { loadDotEnv, SecretFile } from './lib/secrets.js';
 import { PaperAccount } from './lib/paper.js';
-import { INDICES, PAPER, RISK_FREE, REPLAY, CHARGES, addStock, removeStock } from './lib/config.js';
+import { INDICES, PAPER, RISK_FREE, REPLAY, CHARGES, addStock, removeStock, lotForExpiry } from './lib/config.js';
 import * as desktop from './lib/desktop.js';
 import { ReplayEngine } from './lib/replay/engine.js';
 import { ReplayProvider } from './lib/replay/provider.js';
@@ -83,7 +83,8 @@ const needReplay = () => { if (!replay) throw new Error(replayError || NOT_REPLA
 // Indices the page offers: replay has NIFTY and BANK NIFTY, with the lot size in force on the replay date.
 async function metaIndices() {
   // BSE indices and stocks are only offered by brokers whose adapter supports them.
-  if (!MOCK) return Object.fromEntries(Object.entries(INDICES).filter(([, v]) => !v.broker || (broker.token && (v.kind === 'stock' ? broker.status().capabilities?.stockOptions : v.exchange === 'BSE' ? broker.status().capabilities?.bseIndexOptions : broker.status().capabilities?.indexOptions))));
+  if (!MOCK) return Object.fromEntries(Object.entries(INDICES).filter(([, v]) => !v.broker || (broker.token && (v.kind === 'stock' ? broker.status().capabilities?.stockOptions : v.exchange === 'BSE' ? broker.status().capabilities?.bseIndexOptions : broker.status().capabilities?.indexOptions)))
+    .map(([s, v]) => [s, v.kind === 'index' ? { ...v, lot: lotForExpiry(s, istToday()) } : v]));
   const out = Object.fromEntries(REPLAY.symbols.map((s) => [s, { ...INDICES[s] }]));
   try { for (const i of (await provider.indices()).indices) out[i.symbol].lot = i.lot; } catch {}
   return out;
@@ -181,6 +182,8 @@ const routes = {
   'GET /api/broker': async () => (broker ? broker.status() : { available: false }),
   'POST /api/broker': async (q, b) => { if (!broker) throw new Error('Switch to live prices to connect a broker.'); return broker.connect(b.provider || broker.selected, b.credentials || { token: b.token }); },
   'POST /api/broker/nse': async (q, b) => { if (!broker) throw new Error('Switch to live prices first.'); return broker.setNse(b.enabled === true); },
+  // Checks sign-in, index price, option chain and candles at the chosen broker. The answer names no credential.
+  'POST /api/broker/test': async () => { if (!broker) throw new Error('Switch to live prices first.'); return broker.test(); },
   'POST /api/broker/select': async (q, b) => { if (!broker) throw new Error('Switch to live prices first.'); return broker.select(b.provider); },
   // Live-mode minute recording for replay: status, and the on/off switch (kept in replay.db settings).
   'GET /api/recorder': async () => (recorder ? recorder.status() : { available: false }),

@@ -1,7 +1,8 @@
 // Entry point: header quotes, tabs, polling.
 import { api, el, $, $$, inr2, pct, tone, rs, srs, toast, store, vixMood, fmtDay } from './util.js';
 import { initGlossary, term } from './glossary.js';
-import { S, on, emit, setSymbol, loadExpiries, refreshAccount } from './state.js';
+import { S, on, emit, setSymbol, dropExpired, loadExpiries, refreshAccount } from './state.js';
+import { INDEX_CLOSE, sessionAt } from './hours.js';
 import * as learn from './learn.js';
 import * as markets from './markets.js';
 import * as chain from './chain.js';
@@ -51,6 +52,7 @@ function guide() {
     el('div', { class: 'basics' },
       el('div', {}, el('b', { text: 'Call' }), ' = a bet the index goes ', el('b', { class: 'up', text: 'up' }), '. ', el('b', { text: 'Put' }), ' = a bet it goes ', el('b', { class: 'down', text: 'down' }), '.'),
       el('div', {}, el('b', { text: 'Buying' }), ' an option: the most you can lose is the price you paid. ', el('b', { text: 'Selling' }), ' one: you earn the price, but losses can be large.'),
+      el('div', {}, el('b', { text: 'Hours' }), ': options trade 9:15 am to 3:45 pm, Monday to Friday. Index options expiring that day stop at 3:30 pm.'),
       el('div', {}, 'Words with a ', el('span', { class: 'term', tabindex: '0', 'data-tip': 'Hover, tap or tab to an underlined word to see what it means.', text: 'dotted underline' }), ' explain themselves when you hover or tap them.')));
   g.hidden = store.get('guideHidden', false);
   return g;
@@ -109,17 +111,19 @@ function sessionView() {
   const r = S.meta.replay;
   if (r) {
     if (!r.date) return { key: 'replay-idle', led: 'warn', label: 'Historical replay', main: 'Not started', sub: '', title: 'Start a session in the Replay tab.' };
-    return { key: 'replay', led: 'warn', label: r.blind ? 'Blind replay' : 'Historical replay', main: r.blind ? `Day ${r.day}` : fmtDay(r.date, { weekday: undefined }), sub: r.running ? r.time : 'close', title: r.running ? `Prices are the last trades before ${r.time} IST on this day.` : 'Prices are this day\'s closing prices (15:30 IST).' };
+    return { key: 'replay', led: 'warn', label: r.blind ? 'Blind replay' : 'Historical replay', main: r.blind ? `Day ${r.day}` : fmtDay(r.date, { weekday: undefined }), sub: r.running ? r.time : 'close', title: r.running ? `Prices are the last trades before ${r.time} IST on this day.` : `Prices are this day\'s closing prices (${r.close} IST).` };
   }
   const t = istParts(Date.now()); const clock = `${pad2(t.h)}:${pad2(t.m)}:${pad2(t.s)}`;
   const updated = quotesAt ? `Prices last updated ${new Date(quotesAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false })} IST.` : '';
   if (offline) return { key: 'offline', led: 'bad', label: 'Data offline', main: clock, sub: 'IST', title: `${offline} ${updated}` };
   const m = S.quotes?.market;
   if (!m) return { key: 'connecting', led: '', label: 'Connecting', main: clock, sub: 'IST', title: '' };
-  const left = 15 * 60 + 30 - (t.h * 60 + t.m);
+  const s = sessionAt(Date.now()), left = s.close - s.minute;
   const sub = m.open && left > 0 ? `closes in ${left >= 60 ? `${Math.floor(left / 60)} h ` : ''}${left % 60} min` : 'IST';
-  return { key: m.open ? 'open' : 'closed', led: m.open ? 'ok live' : '', label: m.open ? 'Market open' : 'Market closed', main: clock, sub, title: [m.message, updated, 'NSE trades 9:15 to 15:30 IST, Monday to Friday.'].filter(Boolean).join(' ') };
+  return { key: m.open ? 'open' : 'closed', led: m.open ? 'ok live' : '', label: m.open ? 'Market open' : 'Market closed', main: clock, sub, title: [m.message, updated, hoursNote(s)].filter(Boolean).join(' ') };
 }
+const hoursNote = (s) => (s.close === INDEX_CLOSE ? 'NSE trades 9:15 to 15:30 IST, Monday to Friday.'
+  : 'Options trade 9:15 to 15:45 IST, Monday to Friday; index contracts expiring that day stop at 15:30, when the index does.');
 function renderSession() {
   const box = $('#session'); if (!S.meta) return;
   const v = sessionView(); box.hidden = false; box.title = v.title;
@@ -227,6 +231,7 @@ async function pollQuotes() {
     S.quotes = await api('/api/indices');
     offline = null; quotesAt = Date.now();
     renderTickers(); emit('quotes', S.quotes); broker.update(S.quotes.broker);
+    if (dropExpired()) emit('expiries');
   } catch (e) { offline = e.message; }
   renderSession();
 }

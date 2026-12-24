@@ -47,7 +47,7 @@ Replay mode replaces live prices with NSE's own end-of-day records, so you can p
 2. **Start a session** on a day of your choice, or a random day. Tick **Blind mode** to hide the real date until you finish: dates are shifted to a made-up year, while weekdays and days to expiry stay true.
 3. **Trade** from the option chain or strategy builder as usual. Each option's implied volatility and Greeks are worked out from its closing price (the risk-free rate is a setting). Orders fill at the day's close plus slippage (more for strikes far from the index or with few trades), and strikes that did not trade that day are refused. The order ticket asks for your trade thesis and what would prove it wrong; both go into your journal.
 4. **Manage exits** on the Replay account tab. Set an optional stop-loss price and/or take-profit price for each open option position. Rules use that option's price and close the position when a replay step crosses a trigger.
-5. **Watch the session unfold** in minute-by-minute mode: **Play** advances one market minute at a time. It pauses at the close so you can review before continuing. Choose Slow, Normal, Fast or Very fast to set the pace. Manual minute controls remain available; larger jumps are under **Jump ahead**. In close-only sessions, Play advances one trading day at a time. Weekends and holidays are skipped, and positions still open on expiry day settle at that day's index close.
+5. **Watch the session unfold** in minute-by-minute mode: **Play** advances one market minute at a time. It pauses at the close so you can review before continuing. Choose Slow, Normal, Fast or Very fast to set the pace. Manual minute controls remain available; larger jumps are under **Jump ahead**. In close-only sessions, Play advances one trading day at a time. Weekends and holidays are skipped, and positions still open on expiry day settle at that day's index close (for days from 7 December 2026 the minute-by-minute day runs to 3:45 pm, with expiring contracts settled at 3:30 pm).
 6. **End the session** to see your summary: P&L, win rate, best and worst day, largest drop, charges, P&L by day and every trade with your reason and exit plan. Answer the review prompts and save what you learned with the session.
 
 The replay balance (`replay.json`) is separate from the live paper account. Every number on screen comes from the replay day or earlier; the code that reads history refuses anything dated later.
@@ -60,7 +60,8 @@ The replay balance (`replay.json`) is separate from the live paper account. Ever
 - Closed positions can show a model-based estimate of how spot, time and implied-volatility changes affected P&L, alongside entry and exit charges. It needs an opening snapshot, so positions opened before this feature was added may not have a breakdown.
 - Every leg pays charges: ₹20 brokerage, STT on sell premium, exchange and SEBI fees, GST and stamp duty (a typical discount-broker schedule).
 - Selling options blocks an estimated margin: the worst expiry loss if the index moves ±9%, plus 2% exposure on unhedged short lots. Real broker margins (SPAN) differ.
-- Positions still open after 3:30 pm on expiry day settle at intrinsic value against the index close.
+- Trading hours follow the exchanges: options trade until 3:45 pm from 7 December 2026 (3:30 pm before), and index options expiring that day stop at 3:30 pm. The app goes by the clock when NSE's market status is not available, so it does not know holidays then.
+- Positions still open after 3:30 pm on expiry day settle at intrinsic value against the index. **This is an approximation for expiries from 7 December 2026:** the exchange now settles on the index worked out from its shares' volume-weighted average prices between 3:00 and 3:30 pm, which none of the app's data sources provide. The app uses the index level when it settles (or the daily close, if it was not open that evening), and marks those orders "approximate". Stock options are settled at 3:30 pm too, although real ones trade until 3:45 pm on expiry day.
 - The account is saved in `%LOCALAPPDATA%\Optionwise\data\paper.json` (replay keeps `replay.json` and `replay.db` next to it). The app and `node server.js` share it.
 
 ## Where the prices come from
@@ -69,7 +70,20 @@ The replay balance (`replay.json`) is separate from the live paper account. Ever
 
 If you choose NSE website data, prices come from the same public JSON endpoints nseindia.com uses in your browser. They are unofficial, so NSE can rate-limit or change them. Prices refresh every few seconds: close to live, not tick-by-tick.
 
-You can connect one provider for live market data from the Data button. **INDstocks is the most tested.** FYERS, Upstox, Kotak Neo, ICICI Breeze and Angel One are **experimental**: they are covered by tests against fake APIs but have not yet been checked against real accounts, and if they fail the app falls back to NSE website data only if you have allowed it as a backup. Please report what you find. The providers are: INDstocks, FYERS, Upstox, Kotak Neo, ICICI Breeze or Angel One. The app uses your own credentials, stored locally and encrypted with your Windows account, and requests market data only. Kotak Neo uses one consumer key for quotes, option chains and active-contract candles; its index charts continue to use NSE's public endpoints. FYERS and Upstox access tokens expire daily. Breeze uses an App Key, Secret Key and daily API session; Angel One uses a SmartAPI key, client code, PIN and daily TOTP login. Provider coverage differs: BSE and stock options, expired options, streaming, and historical candle windows depend on the provider. Replay's minute-history downloader still uses INDstocks, while the daily NSE archive replay works without a broker connection.
+You can connect one provider for live market data from the Data button. **INDstocks is the most tested.** FYERS, Upstox, Kotak Neo, ICICI Breeze and Angel One are **experimental**: in December 2026 each was rebuilt against the broker's current documentation, its SDK and the parts that can be reached without an account (contract files, and the errors sent for a made-up key), but none has been checked with a real account. If one fails, the app falls back to NSE website data only if you have allowed it as a backup. After connecting, **Test connection** in the Data dialog checks sign-in, index price, option chain and charts at that broker alone and says what failed; please report what you find.
+
+The app uses your own credentials, stored locally and encrypted with your Windows account, and requests market data only. The brokers' static-IP rules are about placing orders, which Optionwise never does.
+
+| Provider | What you enter | How long it lasts | Options covered | Good to know |
+|---|---|---|---|---|
+| INDstocks | Access token | Until 7:00 AM | NSE and BSE indices, stocks, expired contracts | The only one that streams prices |
+| FYERS | App ID, App Secret, then the address you land on after signing in | Until 6:30 AM | NSE and BSE indices, expired contracts | The free plan allows 50 requests a minute and 5,000 a day, so prices refresh about every 10 seconds or slower |
+| Upstox | Analytics Token (free, read-only) or an access token | A year, or until 3:30 AM | NSE and BSE indices | Expired contracts (replay download) need Upstox Plus |
+| Kotak Neo | Consumer key | No end date published | NSE and BSE indices | Implied volatility is worked out by the app |
+| ICICI Breeze | App Key, Secret Key, then the address you land on after signing in | Sign in each day | NSE indices | 5,000 requests a day, so prices refresh more slowly; implied volatility is worked out by the app |
+| Angel One | API Key, client code, PIN and authenticator code (PIN and code are not saved) | Until midnight | NSE and BSE indices | The day's change in open interest is not provided and shows as a dash |
+
+Replay's minute-history downloader uses INDstocks or Upstox Plus; the daily NSE archive replay works without a broker.
 
 ## Settings
 

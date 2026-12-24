@@ -2,10 +2,14 @@
 // Streamed values update immediately; the active view keeps a short REST refresh as a fallback.
 import { S, emit } from './state.js';
 
-let pending = {}, pendingQuotes = {}, timer = null, es = null;
+let pending = {}, pendingQuotes = {}, timer = null, es = null, handler = null;
+
+// After another broker is chosen: forget the old one's ticks and ask again (only some brokers stream).
+export function restart() { es?.close(); es = null; clearTimeout(timer); timer = null; pending = {}; pendingQuotes = {}; if (handler) init(handler); }
 
 export function init(onIndices) {
   if (S.meta.replay || !S.meta.broker) return;
+  handler = onIndices;
   es = new EventSource('/api/stream');
   es.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch { return; }

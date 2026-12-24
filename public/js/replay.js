@@ -60,7 +60,7 @@ function renderBar() {
       btn('+1 min', 'One minute ahead (shortcut: M)', () => step('minutes', false, 1), true),
       btn('+5 min', 'Five minutes ahead', () => step('minutes', false, 5), true),
       btn('+15 min', 'Fifteen minutes ahead', () => step('minutes', false, 15), true),
-      btn('To close', `Jump to 15:30, when the day closes (${r.minutesLeft} minutes from now). Positions expiring today settle then.`, () => step('close'), true)) : '',
+      btn('To close', `Jump to ${r.close}, when the day closes (${r.minutesLeft} minutes from now). Positions expiring today settle ${r.close === '15:30' ? 'then' : 'at 15:30'}.`, () => step('close'), true)) : '',
     el('div', { class: 'transport', role: 'group', 'aria-label': 'Replay playback' }, play),
     r.intraday ? el('span', { class: 'note', text: 'Play advances one market minute; it pauses at the close.' }) : '', sp,
     el('details', { class: 'rp-jump' },
@@ -80,7 +80,7 @@ async function step(by, quiet = false, n = 1) {
     await afterDay();
     if (r.settled) toast(`${r.settled} position${r.settled > 1 ? 's' : ''} settled at expiry. See the Replay account tab.`, 'ok');
     else if (!quiet && r.days > 1) toast(`Moved ${r.days} trading days ahead.`);
-    else if (!quiet && (by === 'minutes' || by === 'close') && !R().running) toast('The market has closed for the day (15:30). Step to the next day when you are ready.');
+    else if (!quiet && (by === 'minutes' || by === 'close') && !R().running) toast(`The market has closed for the day (${R().close}). Step to the next day when you are ready.`);
     return true;
   } catch (e) { toast(e.message, 'err'); return false; }
   finally {
@@ -431,9 +431,9 @@ function howPanel() {
   return el('div', { class: 'panel' },
     el('h2', { text: 'How replay works' }),
     el('ul', { class: 'rp-how' },
-      li('One price per day, or one a minute.', 'Each day uses NSE\'s official closing prices (the bhavcopy). In a minute-by-minute session the day runs from 09:16 to 15:30 instead: the index chart and option prices are the last trades before each minute, open interest is the previous day\'s, and the day\'s closing prices only appear at 15:30.'),
+      li('One price per day, or one a minute.', 'Each day uses NSE\'s official closing prices (the bhavcopy). In a minute-by-minute session the day runs from 09:16 to the close instead (15:30, or 15:45 from 7 December 2026, when contracts expiring that day still stop at 15:30): the index chart and option prices are the last trades before each minute, open interest is the previous day\'s, and the day\'s closing prices only appear at the close.'),
       li('Fills include slippage.', 'Buys fill a little above the close and sells a little below, more so for strikes far from the index or with few trades that day. Strikes with no trades at all that day cannot be traded.'),
-      li('Expiry settles by itself.', 'Positions still open on expiry day close at their value against that day\'s index close, just like the exchange does.'),
+      li('Expiry settles by itself.', 'Positions still open on expiry day close at their value against that day\'s index close. From 7 December 2026 the exchange uses an average of the last half hour (15:00 to 15:30) that the app does not have, so results for those expiries are approximate; in a minute-by-minute session they settle at the index level at 15:30.'),
       li('The clock only moves forward.', 'You cannot see tomorrow: every number on screen comes from that day or earlier.'),
       li('Separate money.', 'The replay balance has nothing to do with your live paper account.')));
 }

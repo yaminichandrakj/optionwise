@@ -8,6 +8,8 @@ import { term } from './glossary.js';
 import * as expired from './expired.js';
 import * as stocks from './stocks.js';
 
+// Some brokers send no previous open interest, so today's change is unknown (null) rather than zero.
+const oiChange = (o) => (o.chgOi == null ? '—' : (o.chgOi > 0 ? '+' : '') + compact.format(o.chgOi));
 let root, tbody, statsBox, oiBox, win = store.get('chainWin', 12), greeks = store.get('chainGreeks', true), full = store.get('chainFull', false), oiMode = 'oi', centerNext = true, lastKey = '';
 
 export function init(sec) {
@@ -64,7 +66,7 @@ export function init(sec) {
       };
       if (quotes[o.id]) {
         update('oi', compact.format(o.oi));
-        update('chgOi', (o.chgOi > 0 ? '+' : '') + compact.format(o.chgOi), tone(o.chgOi));
+        update('chgOi', oiChange(o), tone(o.chgOi || 0));
         update('vol', compact.format(o.vol));
         update('bid', o.bid ? inr2.format(o.bid) : '—');
         update('ask', o.ask ? inr2.format(o.ask) : '—');
@@ -141,7 +143,7 @@ function render() {
           el('span', { text: inr2.format(o.ltp) }), el('span', { class: 'chg ' + tone(o.chg), text: pct(o.pchg || (o.ltp - o.chg ? (o.chg / (o.ltp - o.chg)) * 100 : 0), 1) }),
           el('span', { class: 'bs' }, el('button', { class: 'b', type: 'button', title: 'Buy', text: 'B', onclick: () => ticket.open({ symbol: c.symbol, expiry: c.expiry, strike: row.strike, type: t, side: 'BUY' }) }), el('button', { class: 's', type: 'button', title: 'Sell', text: 'S', onclick: () => ticket.open({ symbol: c.symbol, expiry: c.expiry, strike: row.strike, type: t, side: 'SELL' }) })));
         cells.push(oiTd);
-        if (full) cells.push(td((o.chgOi > 0 ? '+' : '') + compact.format(o.chgOi), tone(o.chgOi), 'chgOi'), td(compact.format(o.vol), '', 'vol'));
+        if (full) cells.push(td(oiChange(o), tone(o.chgOi || 0), 'chgOi'), td(compact.format(o.vol), '', 'vol'));
         cells.push(td(o.iv > 0 ? o.iv.toFixed(1) : '—', '', 'iv'));
         if (greeks) cells.push(td((Math.abs(delta) < 0.005 ? 0 : delta).toFixed(2)));
         if (full) cells.push(td(o.bid ? inr2.format(o.bid) : '—', '', 'bid'), td(o.ask ? inr2.format(o.ask) : '—', '', 'ask'));
