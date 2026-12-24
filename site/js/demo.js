@@ -499,7 +499,7 @@ const views = [
       q('spot').textContent = `${mk.I.short} ${nf(mk.path[m], 2)}`;
       const pe = q('pnl'); pe.textContent = signed(pnl); pe.className = tone(pnl);
       q('pnl-k').textContent = done || (st.closedAt !== null && st.closedAt <= m) ? 'P&L before charges' : 'Open P&L';
-      q('status').textContent = st.closedAt !== null && st.closedAt <= m ? `${st.closeWhy} at ${hhmm(st.closedAt)}. Position closed.` : done ? (mk.D.dte === 0 ? 'Expired at 3:30 and settled.' : 'Market closed. Position still open.') : `Stop-loss ${rupees(-p.sl)} · target ${rupees(p.tp)}`;
+      q('status').textContent = st.closedAt !== null && st.closedAt <= m ? `${st.closeWhy} at ${hhmm(st.closedAt)}. Position closed.` : done ? (mk.D.dte === 0 ? 'Expired at 3:30 and settled.' : 'The demo day ends at 3:30. Position still open.') : `Stop-loss ${rupees(-p.sl)} · target ${rupees(p.tp)}`;
       q('t15').disabled = q('t60').disabled = q('tclose').disabled = done;
       if (q('play')) { q('play').disabled = done; q('play').textContent = playing ? 'Pause' : 'Play'; }
       q('review').innerHTML = done ? reviewHTML(p) : `<p class="muted small">Your stop-loss and target are watched every minute. The review appears at 3:30.</p>`;

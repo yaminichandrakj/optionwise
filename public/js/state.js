@@ -30,6 +30,19 @@ export async function loadExpiries(symbol = S.symbol) {
   return S.expiries[symbol];
 }
 
+// At 15:30 today's contracts are finished while later ones may trade on (hours.js): drop them from the lists, and say
+// whether anything changed. A replay day shown at its close keeps its list until the next day, as its chain does.
+export function dropExpired() {
+  if (S.meta.replay && !S.meta.replay.running) return false;
+  let changed = false;
+  for (const [symbol, list] of Object.entries(S.expiries)) {
+    const left = list.filter((e) => daysTo(e) > 0); if (left.length === list.length || !left.length) continue;
+    S.expiries[symbol] = left; changed = true;
+    if (!left.includes(S.expiry[symbol])) S.expiry[symbol] = left[0];
+  }
+  return changed;
+}
+
 // The nearest expiry with at least ~half a day left, for analysis (same-day expiries distort IV).
 export function analysisExpiry(symbol = S.symbol) {
   const list = S.expiries[symbol] || [];

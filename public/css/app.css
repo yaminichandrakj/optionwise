@@ -280,6 +280,12 @@ dialog#broker { width: min(520px, calc(100vw - 24px)); }
 dialog#broker p { line-height: 1.5; }
 .bk-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; line-height: 1.5; }
 .bk-steps a { color: var(--accent-text); }
+.bk-steps li { overflow-wrap: anywhere; }
+.bk-field { display: flex; flex-direction: column; gap: 5px; font-size: .88rem; }
+.bk-test { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.bk-test .note { flex: 1 1 200px; }
+.bk-test ul { flex: 1 1 100%; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: .88rem; line-height: 1.45; }
+.bk-test li { display: grid; grid-template-columns: 58px 1fr; gap: 8px; overflow-wrap: anywhere; }
 .inp.tok { width: 100%; padding: 9px 11px; }
 button.pill { border: 0; cursor: pointer; font-family: inherit; }
 button.pill:hover { color: var(--accent-text); }

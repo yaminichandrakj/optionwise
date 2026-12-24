@@ -1,17 +1,37 @@
 // One user-selected broker connection at a time. Credentials go to the local server and are never returned to the page.
 import { api, el, $, toast } from './util.js';
-import { S } from './state.js';
+import { S, emit, loadExpiries, newDay, setSymbol } from './state.js';
+import { closeDrawer } from './drawer.js';
+import * as live from './live.js';
 
+// What each broker's form asks for, and where to find it. `saved` fields may be left blank once the server has them.
+const FYERS_REDIRECT = 'https://trade.fyers.in/api-login/redirect-uri/index.html';
 const PROVIDERS = [
-  { id: 'indstocks', name: 'INDstocks', help: 'Paste the access token from your INDstocks API settings. It lasts 24 hours.', link: 'https://www.indstocks.com/app/api-trading/access-tokens' },
-  { id: 'fyers', experimental: true, name: 'FYERS', help: 'Paste your FYERS Client ID and today’s access token. FYERS tokens expire daily.', link: 'https://myapi.fyers.in/dashboard' },
-  { id: 'upstox', experimental: true, name: 'Upstox', help: 'Create a personal API app, generate today’s access token, and paste it here. Upstox tokens expire at 3:30 AM.', link: 'https://account.upstox.com/developer/apps' },
-  { id: 'kotak', experimental: true, name: 'Kotak Neo', help: 'Create a Trade API app in Kotak Neo and paste its consumer key. Market-data requests use this single key; no TOTP or MPIN is needed.', link: 'https://kotakneo.com/platform/trade-api' },
-  { id: 'breeze', experimental: true, name: 'ICICI Breeze', help: 'Enter your App Key and Secret Key, then paste today’s API_Session value from the login redirect. The session expires daily.', link: 'https://api.icicidirect.com/' },
-  { id: 'angelone', experimental: true, name: 'Angel One', help: 'Enter your SmartAPI key, client code, trading PIN, and current six-digit TOTP. SmartAPI sessions expire at midnight.', link: 'https://smartapi.angelone.in/' },
+  { id: 'indstocks', name: 'INDstocks', link: 'https://www.indstocks.com/app/api-trading/access-tokens', help: 'Free with an INDstocks (INDmoney) account. The token stops working at 7:00 AM each day, so paste a fresh one each trading day.',
+    steps: ['Generate an access token on that page and copy the whole of it.', 'Paste it below.'],
+    fields: [{ key: 'token', label: 'Access token', secret: true }] },
+  { id: 'fyers', experimental: true, name: 'FYERS', link: 'https://myapi.fyers.in/dashboard', linkText: 'the FYERS API dashboard', help: 'The Standard plan is free. FYERS ends every sign-in at 6:30 AM, so you repeat only the last two steps each trading day.',
+    steps: [`Choose “Create non-trading app”: it can read prices but cannot place orders, and it needs no static IP address. As its Redirect URL enter ${FYERS_REDIRECT}`, 'Copy the App ID and App Secret into the boxes below.',
+      { signIn: 'Sign in to FYERS', url: (v) => v.clientId && `https://api-t1.fyers.in/api/v3/generate-authcode?${new URLSearchParams({ client_id: v.clientId, redirect_uri: FYERS_REDIRECT, response_type: 'code', state: 'optionwise' })}`, needs: 'Type your App ID below first, then sign in here.' },
+      'Copy the whole address of the page you land on (it contains auth_code=) and paste it below. It works once, for a short time.'],
+    fields: [{ key: 'clientId', label: 'App ID', hint: 'like SPXXXXE7-100', saved: true }, { key: 'appSecret', label: 'App Secret', secret: true, saved: true, optional: 'only needed with the sign-in address' }, { key: 'accessToken', label: 'Address after signing in, or an access token', secret: true }] },
+  { id: 'upstox', experimental: true, name: 'Upstox', link: 'https://account.upstox.com/developer/apps', linkText: 'Upstox Developer Apps', help: 'Free. Use the Analytics Token: it lasts a year, can only read data, and needs no static IP address. An ordinary access token works too but stops at 3:30 AM each day.',
+    steps: ['Open the Analytics tab and choose Generate Token, then Confirm.', 'Use the copy icon to copy the whole token (the page shows only part of it) and paste it below.'],
+    fields: [{ key: 'token', label: 'Analytics Token or access token', secret: true }] },
+  { id: 'kotak', experimental: true, name: 'Kotak Neo', link: 'https://www.kotakneo.com/platform/kotak-neo-trade-api/', linkText: 'the Kotak Neo Trade API page', help: 'Free with a Kotak Neo account. Prices need only the consumer key: no mobile number, TOTP or MPIN.',
+    steps: ['In the Neo app or website open More, then the Trade API card.', 'Generate an application and copy its token. Kotak calls it the consumer key.', 'Paste it below.'],
+    fields: [{ key: 'token', label: 'Consumer key', secret: true }] },
+  { id: 'breeze', experimental: true, name: 'ICICI Breeze', link: 'https://api.icicidirect.com/apiuser/home', linkText: 'the Breeze API portal', help: 'Uses your ICICI Direct account. Sign in again each trading day (the last two steps). NSE indices only: Breeze does not offer SENSEX or BANKEX here.',
+    steps: ['Register an app with the Redirect URL https://127.0.0.1 and copy its App Key and Secret Key into the boxes below.',
+      { signIn: 'Sign in to Breeze', url: (v) => v.appKey && `https://api.icicidirect.com/apiuser/login?api_key=${encodeURIComponent(v.appKey)}`, needs: 'Type your App Key below first, then sign in here.' },
+      'Your browser then says it cannot open the page. That is expected: copy the whole address from the address bar (it contains apisession=) and paste it below.'],
+    fields: [{ key: 'appKey', label: 'App Key', saved: true }, { key: 'secretKey', label: 'Secret Key', secret: true, saved: true }, { key: 'apiSession', label: 'Address after signing in, or its apisession number', secret: true }] },
+  { id: 'angelone', experimental: true, name: 'Angel One', link: 'https://smartapi.angelone.in/', linkText: 'Angel One SmartAPI', help: 'Free with an Angel One account. The session ends at midnight, so enter your PIN and a new code each trading day. Neither is saved.',
+    steps: ['Choose Add App and copy its API Key. The form asks for a static IP address: Angel One’s rule for it is about placing orders, which Optionwise never does.', 'Open Enable TOTP in its menu and scan the code with an authenticator app, once.', 'Fill in the boxes below. The six-digit code changes every 30 seconds, so type it last.'],
+    fields: [{ key: 'apiKey', label: 'API Key', secret: true, saved: true }, { key: 'clientCode', label: 'Client code', hint: 'your Angel One login ID', saved: true }, { key: 'pin', label: 'Login PIN', secret: true, digits: true }, { key: 'totp', label: 'Six-digit code from your authenticator app', digits: true }] },
 ];
-let dlg, st = null, busy = false, askNse = false;
-const EXPERIMENTAL_NOTE = 'Experimental: this connection has not been tested against a real account yet. If it fails, the app falls back to NSE website data only if you allowed it as a backup. Please report what you see on GitHub.';
+let dlg, st = null, busy = false, askNse = false, checks = null, typed = {};
+const EXPERIMENTAL_NOTE = 'Experimental: this connection follows the broker’s current documentation but has not been tested against a real account yet. After connecting, use Test connection to see what works. If it fails, the app falls back to NSE website data only if you allowed it as a backup. Please report what you see on GitHub.';
 const selected = () => PROVIDERS.find((p) => p.id === st?.provider) || PROVIDERS[0];
 
 export function init() {
@@ -27,67 +47,105 @@ export function update(s) {
   st = s; S.meta.broker = s;
   const pill = $('#srcPill'), p = selected(), via = s.answering || 'NSE';
   pill.className = 'pill ' + (s.expired ? 'bad' : s.connected ? 'ok' : '');
-  pill.textContent = s.needsChoice ? 'Choose a data source' : s.expired ? `${p.name} token expired` : `Data: ${via}${s.stream === 'live' ? ' · live' : ''}`;
-  pill.title = s.expired ? `${p.name} token expired. Connect with a fresh token.` : s.connected ? `Connected to ${p.name}. Click to change broker or manage the connection.` : s.nse ? 'Prices currently come from the NSE website. Click to connect one broker.' : 'No data source chosen yet. Click to connect a broker or choose NSE website data.';
+  pill.textContent = s.needsChoice ? 'Choose a data source' : s.expired ? `${p.name}: sign in again` : `Data: ${via}${s.stream === 'live' ? ' · live' : ''}`;
+  if (s.trouble && s.connected && !s.nse) pill.className = 'pill bad';
+  pill.title = s.expired ? s.problem || `${p.name} token expired. Connect with a fresh token.` : s.trouble ? s.trouble : s.connected ? `Connected to ${p.name}. Click to change broker or manage the connection.` : s.nse ? 'Prices currently come from the NSE website. Click to connect one broker.' : 'No data source chosen yet. Click to connect a broker or choose NSE website data.';
 }
 
-function open() { render(); if (!dlg.open) dlg.showModal(); dlg.querySelector('select')?.focus(); }
+function open() { checks = null; typed = {}; render(); if (!dlg.open) dlg.showModal(); dlg.querySelector('select')?.focus(); }
+
+// Another source answers now: drop what the old one said (its contract ids mean nothing to the new one) and load again.
+async function sourceChanged() {
+  closeDrawer(); newDay(); live.restart();
+  try { S.meta = await api('/api/meta'); } catch {}
+  if (st.needsChoice) return; // no source at all: the Data button already says so
+  if (!S.meta.indices[S.symbol]) return setSymbol('NIFTY');
+  emit('universe');
+  await loadExpiries().catch((e) => toast(e.message, 'err')); emit('expiries');
+}
+
+const when = (ms) => new Date(ms).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: ms - Date.now() > 300 * 864e5 ? 'numeric' : undefined, hour: 'numeric', minute: '2-digit' });
+
+const dot = (t) => (/[.!?]$/.test(t) ? t : t + '.');
+function statusBox(p) {
+  if (st.expired) return el('div', { class: 'warnbox', text: `${dot(st.problem)}${st.nse ? ' Until then, NSE website data is used.' : ''}` });
+  if (st.connected) return el('div', { class: st.trouble ? 'warnbox' : 'okbox', text: st.trouble ? `Connected to ${p.name}, but the last request failed. ${dot(st.trouble)}` : `Connected to ${p.name}. Live market data comes from your account.${st.expiresAt ? ` This sign-in lasts until ${when(st.expiresAt)}.` : ''}` });
+  if (st.nse) return el('div', { class: 'okbox', text: 'Using NSE website data. You can connect a broker at any time for steadier prices.' });
+  return st.problem ? el('div', { class: 'warnbox', text: dot(st.problem) }) : null;
+}
+
+// "Test connection": one request of each kind, answered by the broker alone (lib/selfcheck.js).
+function checkBox(p) {
+  if (!st.hasToken) return null;
+  const btn = el('button', { class: 'btn ghost sm', type: 'button', text: checks === 'busy' ? 'Testing…' : 'Test connection', disabled: checks === 'busy', onclick: async () => {
+    checks = 'busy'; render();
+    try { checks = await api('/api/broker/test', {}); } catch (x) { checks = { steps: [{ name: 'Test', ok: false, detail: x.message }] }; }
+    if (dlg.open && selected().id === p.id) { render(); dlg.querySelector('.bk-test')?.scrollIntoView({ block: 'nearest' }); }
+  } });
+  return el('div', { class: 'bk-test' }, btn,
+    checks?.steps ? el('ul', { role: 'status' }, checks.steps.map((s) => el('li', {}, el('b', { class: s.ok ? 'up' : s.skipped ? '' : 'down', text: s.ok ? 'Works' : s.skipped ? 'Skipped' : 'Failed' }), el('span', {}, el('b', { text: s.name }), ` ${s.detail}`))))
+      : el('span', { class: 'note', text: checks === 'busy' ? 'This can take up to half a minute.' : `Checks sign-in, index price, option chain and charts at ${p.name} only.` }));
+}
 
 function render(error = '') {
   if (busy) return;
-  const p = selected(), status = st.connected
-    ? el('div', { class: 'okbox', text: `Connected to ${p.name}. Live market data comes from your account.` })
-    : st.nse && !st.connected ? el('div', { class: 'okbox', text: 'Using NSE website data. You can connect a broker at any time for steadier prices.' })
-    : st.problem ? el('div', { class: 'warnbox', text: `${p.name} could not be reached: ${st.problem}. NSE website data will be used where available if you have allowed it.` }) : null;
+  const p = selected(), inputs = {};
   const picker = el('select', { class: 'inp tok', 'aria-label': 'Choose broker', onchange: async (e) => {
-    try { update(await api('/api/broker/select', { provider: e.target.value })); render(); }
+    try { checks = null; typed = {}; update(await api('/api/broker/select', { provider: e.target.value })); render(); sourceChanged(); }
     catch (x) { toast(x.message, 'err'); }
   } }, ...PROVIDERS.map((x) => el('option', { value: x.id, text: x.name + (x.experimental ? ' (experimental)' : ''), selected: x.id === st.provider })));
-  const clientId = p.id === 'fyers' ? el('input', { class: 'inp tok', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'FYERS Client ID', 'aria-label': 'FYERS Client ID' }) : null;
-  const breezeAppKey = p.id === 'breeze' ? el('input', { class: 'inp tok', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'Breeze App Key', 'aria-label': 'Breeze App Key' }) : null;
-  const breezeSecret = p.id === 'breeze' ? el('input', { class: 'inp tok', type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'Breeze Secret Key', 'aria-label': 'Breeze Secret Key' }) : null;
-  const angelApiKey = p.id === 'angelone' ? el('input', { class: 'inp tok', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'SmartAPI Key', 'aria-label': 'SmartAPI Key' }) : null;
-  const angelClientCode = p.id === 'angelone' ? el('input', { class: 'inp tok', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'Client Code', 'aria-label': 'Client Code' }) : null;
-  const angelPin = p.id === 'angelone' ? el('input', { class: 'inp tok', type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'Trading PIN', 'aria-label': 'Trading PIN' }) : null;
-  const tokenLabel = p.id === 'kotak' ? 'consumer key' : p.id === 'breeze' ? 'API_Session' : p.id === 'angelone' ? 'current six-digit TOTP' : 'access token';
-  const token = el('input', { class: 'inp tok', type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: `Paste your ${p.name} ${tokenLabel}`, 'aria-label': `${p.name} ${tokenLabel}` });
-  const err = el('div', { class: 'errbox', text: error, hidden: !error });
-  const connect = el('button', { class: 'btn', type: 'submit', text: 'Connect' });
-  const forget = st.providers?.find((x) => x.id === st.provider)?.connected ? el('button', { class: 'btn danger', type: 'button', text: `Disconnect ${p.name}`, onclick: async () => {
-    try { update(await api('/api/broker/forget', { provider: st.provider })); render(); toast(`${p.name} disconnected. Its saved credentials were deleted.`); }
+  const has = (f) => Boolean(f.saved && st.saved?.includes(f.key));
+  const fields = p.fields.map((f) => {
+    const id = `bk-${f.key}`;
+    inputs[f.key] = el('input', { class: 'inp tok', id, type: f.secret ? 'password' : 'text', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', inputmode: f.digits ? 'numeric' : undefined, value: typed[f.key] || '', placeholder: has(f) ? 'Saved. Leave blank to keep it' : f.hint || '', oninput: () => { typed[f.key] = inputs[f.key].value; signInReady(); } });
+    return el('label', { class: 'bk-field', for: id }, el('span', {}, f.label, f.optional && !has(f) ? el('span', { class: 'note', text: ` (${f.optional})` }) : null), inputs[f.key]);
+  });
+  // Sign-in links need the app's public key, which is known only once it is typed.
+  const links = [];
+  const steps = p.steps.map((s) => {
+    if (typeof s === 'string') return el('li', { text: s });
+    const a = el('a', { target: '_blank', rel: 'noopener', text: s.signIn }), wait = el('span', { class: 'note', text: s.needs });
+    links.push({ s, a, wait }); return el('li', {}, a, wait);
+  });
+  const signInReady = () => { for (const { s, a, wait } of links) { const url = s.url(Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()]))); a.hidden = !url; wait.hidden = Boolean(url); if (url) a.href = url; else a.removeAttribute('href'); } };
+  const err = el('div', { class: 'errbox', role: 'alert', text: error, hidden: !error });
+  const connect = el('button', { class: 'btn', type: 'submit', text: st.connected ? 'Update' : 'Connect' });
+  const forget = st.hasToken && st.source !== 'env' ? el('button', { class: 'btn danger', type: 'button', text: `Disconnect ${p.name}`, onclick: async () => {
+    try { checks = null; typed = {}; update(await api('/api/broker/forget', { provider: st.provider })); render(); sourceChanged(); toast(`${p.name} disconnected. Its saved credentials were deleted.`); }
     catch (x) { toast(x.message, 'err'); }
   } }) : null;
   const submit = async (e) => {
-    e.preventDefault(); if (!token.value.trim() || (clientId && !clientId.value.trim()) || (breezeAppKey && !breezeAppKey.value.trim()) || (breezeSecret && !breezeSecret.value.trim()) || (angelApiKey && !angelApiKey.value.trim()) || (angelClientCode && !angelClientCode.value.trim()) || (angelPin && !angelPin.value.trim())) return;
+    e.preventDefault();
+    const empty = p.fields.find((f) => !inputs[f.key].value.trim() && !f.optional && !has(f));
+    if (empty) { err.textContent = `Fill in “${empty.label}” first.`; err.hidden = false; inputs[empty.key].focus(); return; }
     busy = true; connect.disabled = true; connect.textContent = 'Checking…';
     try {
-      const credentials = p.id === 'fyers' ? { clientId: clientId.value, accessToken: token.value }
-        : p.id === 'breeze' ? { appKey: breezeAppKey.value, secretKey: breezeSecret.value, apiSession: token.value }
-          : p.id === 'angelone' ? { apiKey: angelApiKey.value, clientCode: angelClientCode.value, pin: angelPin.value, totp: token.value }
-            : { token: token.value };
-      update(await api('/api/broker', { provider: p.id, credentials })); dlg.close();
+      const credentials = Object.fromEntries(p.fields.map((f) => [f.key, inputs[f.key].value]));
+      const s = await api('/api/broker', { provider: p.id, credentials }); typed = {}; checks = null;
+      update(s); dlg.close(); sourceChanged();
       toast(`Connected to ${p.name}. Prices now come from your broker when available.`, 'ok');
-    } catch (x) { busy = false; render(x.message); }
+    } catch (x) { busy = false; if (typed.totp) typed.totp = ''; render(x.message); }
     finally { busy = false; }
   };
   const close = el('button', { class: 'x', type: 'button', 'aria-label': 'Close', text: '×', onclick: () => dlg.close() });
   dlg.replaceChildren(el('form', { onsubmit: submit },
     el('div', { class: 'tk-h' }, el('div', {}, el('h3', { text: 'Connect your broker (recommended)' }), el('div', { class: 'note', text: 'Optionwise gets live market data from your own broker account. Trading stays paper-only.' })), close),
-    el('div', { class: 'tk-b' }, status, picker,
+    el('div', { class: 'tk-b' }, statusBox(p), checkBox(p), picker,
       el('p', { text: p.help }),
       p.experimental ? el('div', { class: 'warnbox', text: EXPERIMENTAL_NOTE }) : null,
-      el('ol', { class: 'bk-steps' }, el('li', {}, 'Open ', el('a', { href: p.link, target: '_blank', rel: 'noopener', text: `${p.name} API settings` }), ' and sign in.'), el('li', { text: p.id === 'kotak' ? 'Create or open your Trade API app and copy its consumer key.' : p.id === 'breeze' ? 'Create a Breeze API app, sign in to its login page, then copy API_Session from the redirect URL.' : p.id === 'angelone' ? 'Create a SmartAPI app and generate a current TOTP in your authenticator.' : 'Create or open your personal API app and copy its current market-data token.' })),
-      clientId, breezeAppKey, breezeSecret, angelApiKey, angelClientCode, angelPin, token, err,
+      el('ol', { class: 'bk-steps' }, el('li', {}, 'Open ', el('a', { href: p.link, target: '_blank', rel: 'noopener', text: p.linkText || `${p.name} API settings` }), ' and sign in.'), ...steps),
+      ...fields, err,
       el('p', { class: 'note', text: 'Credentials stay on this computer (encrypted for your Windows account). Optionwise only requests market data; it never sends orders to your broker.' }),
       nsePanel(),
       recorderBox()),
     el('div', { class: 'tk-f' }, forget, st.connected ? null : (st.nse ? el('button', { class: 'btn ghost', type: 'button', text: 'Turn off NSE data', onclick: () => setNse(false) }) : el('button', { class: 'btn ghost', type: 'button', text: 'No API key? Use NSE website data', onclick: () => { askNse = true; render(); dlg.querySelector('.bk-nse')?.scrollIntoView({ block: 'nearest' }); } })), connect)));
-  if (error) dlg.querySelector('.tok:last-of-type')?.focus();
+  signInReady();
+  if (error) { err.scrollIntoView({ block: 'nearest' }); (inputs.totp || Object.values(inputs).pop()).focus(); }
 }
 
 // NSE's website is off until the person chooses it: as the only source when they have no API key, or as a backup next to a broker.
 async function setNse(on) {
-  try { update(await api('/api/broker/nse', { enabled: on })); askNse = false; render(); if (on && !st.connected) dlg.close(); toast(on ? 'Using NSE website data.' : 'NSE website data is off.'); }
+  try { update(await api('/api/broker/nse', { enabled: on })); askNse = false; render(); if (on && !st.connected) dlg.close(); if (!st.connected) sourceChanged(); toast(on ? 'Using NSE website data.' : 'NSE website data is off.'); }
   catch (x) { toast(x.message, 'err'); }
 }
 function nsePanel() {

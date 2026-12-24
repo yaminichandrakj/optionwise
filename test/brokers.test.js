@@ -1,5 +1,5 @@
 // Broker selection and the other providers' candles against fake APIs: chart times on the app's conventions
-// (intraday on the IST wall clock, daily at midnight UTC), ascending order, and contract ids that are not theirs going to NSE.
+// (each adapter's own fields and errors are in adapters.test.js; here: intraday on the IST wall clock, daily at midnight UTC), ascending order, and contract ids that are not theirs going to NSE.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,7 +9,6 @@ import { wallClock, tidy, lastSession } from '../lib/bars.js';
 import { BrokerManager } from '../lib/brokers.js';
 import { FyersProvider } from '../lib/fyers.js';
 import { UpstoxProvider } from '../lib/upstox.js';
-import { AngelOneProvider } from '../lib/angelone.js';
 
 const secret = (value) => ({ load: () => value, save() {}, clear() {} });
 const nse = { optionIntraday: async (id) => ({ from: 'nse', id }), indices: async () => ({ indices: [{ symbol: 'NIFTY', last: 24500 }] }) };
@@ -51,9 +50,9 @@ test('the manager keeps one selected broker, remembers it, and delegates to it',
 });
 
 test('FYERS asks the /data routes, includes today, and stamps daily bars at midnight', async () => {
-  const day = at('2026-10-15T18:30:00Z'); // FYERS daily bars are IST midnight in true epoch seconds
+  const day = at('2026-10-16T00:00:00Z'); // FYERS daily bars are stamped at midnight UTC (its docs' example: 1690934400)
   const calls = fakeApi((u) => u.pathname === '/data/history'
-    ? [200, { s: 'ok', candles: u.searchParams.get('resolution') === '1D' ? [[day + 86400, 2, 3, 1, 2, 0], [day, 1, 2, 1, 2, 0]] : [[day - 3600, 1, 1, 1, 1, 5], [day + 86400 + 9 * 3600 + 15 * 60, 2, 2, 2, 2, 5]] }]
+    ? [200, { s: 'ok', candles: u.searchParams.get('resolution') === '1D' ? [[day + 86400, 2, 3, 1, 2, 0], [day, 1, 2, 1, 2, 0]] : [[day + 4 * 3600, 1, 1, 1, 1, 5], [day + 86400 + 3 * 3600 + 45 * 60, 2, 2, 2, 2, 5]] }]
     : [200, { s: 'ok', d: [] }]);
   const p = new FyersProvider(nse, secret(JSON.stringify({ clientId: 'XY12345-100', accessToken: 'tok' })));
   const life = await p.optionCandles('NSE:NIFTY26O2024500CE', 'life');
@@ -76,24 +75,4 @@ test('Upstox candles come newest first and are put in order; NSE contract ids go
   const today = await p.optionCandles('NSE_FO|45110', '1D');
   assert.deepEqual(today.candles.map((c) => c.t), [at('2026-10-16T09:15:00Z'), at('2026-10-16T09:16:00Z')]);
   assert.equal((await p.optionIntraday('OPTIDXNIFTY20-10-2026CE24500.00')).from, 'nse');
-});
-
-test('Angel One centres the chain on the index found by its scrip-master symbol, with bid/ask from the depth', async () => {
-  const master = [
-    { token: '99926000', symbol: 'Nifty 50', name: 'NIFTY', expiry: '', strike: '-1', instrumenttype: 'AMXIDX', exch_seg: 'NSE' },
-    ...[10000, 24400, 24500, 24600].flatMap((k, i) => ['CE', 'PE'].map((t, j) => ({ token: String(1000 + i * 2 + j), symbol: `NIFTY20OCT26${k}${t}`, name: 'NIFTY', expiry: '20OCT2026', strike: String(k * 100), lotsize: '65', instrumenttype: 'OPTIDX', exch_seg: 'NFO' }))),
-  ];
-  fakeApi((u, opts) => {
-    if (u.hostname.startsWith('margincalculator')) return [200, master];
-    if (u.pathname.endsWith('/quote')) {
-      const body = JSON.parse(opts.body), toks = body.exchangeTokens.NSE || body.exchangeTokens.NFO;
-      return [200, { status: true, data: { fetched: toks.map((t) => ({ symbolToken: t, ltp: t === '99926000' ? 24510 : 100, close: 90, opnInterest: 6500, tradeVolume: 650, depth: { buy: [{ price: 99.5, quantity: 65 }], sell: [{ price: 100.5, quantity: 130 }] } })) } }];
-    }
-    return [200, { status: true, data: [] }];
-  });
-  const p = new AngelOneProvider(nse, secret(JSON.stringify({ apiKey: 'k', jwtToken: 'j' })));
-  const c = await p.chain('NIFTY', '2026-10-20');
-  assert.equal(c.spot, 24510);
-  const ce = c.rows.find((r) => r.strike === 24500).ce;
-  assert.equal(ce.bid, 99.5); assert.equal(ce.ask, 100.5); assert.equal(ce.oi, 100); assert.equal(ce.id, 'ANGEL|NFO|1004');
 });

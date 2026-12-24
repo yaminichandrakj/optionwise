@@ -16,6 +16,11 @@ test('parses RSS items and strips the source suffix', () => {
   assert.equal(out[0].t, Date.parse('2026-02-02T08:00:00Z'));
 });
 
+test('an escaped HTML description reads as plain text', () => {
+  const out = parseRss('<rss><item><title>T</title><pubDate>Mon, 02 Feb 2026 08:00:00 GMT</pubDate><description>&lt;a href="x"&gt;Bids rejected&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font&gt;ET&lt;/font&gt;</description></item></rss>');
+  assert.equal(out[0].summary, 'Bids rejected ET');
+});
+
 test('headline tone and shocks', () => {
   assert.equal(scoreHeadline('Sensex surges 1,100 points as markets rally').label, 'positive');
   assert.equal(scoreHeadline('Nifty crashes as panic selling grips Dalal Street').label, 'negative');

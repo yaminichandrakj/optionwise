@@ -74,11 +74,11 @@ async function update(first) {
     if (!o) return;
     $('#drLtp').textContent = '₹' + inr2.format(o.ltp);
     const ch = $('#drChg'); ch.textContent = `${o.chg >= 0 ? '+' : '−'}${inr2.format(Math.abs(o.chg))} (${pct(o.pchg || 0)})`; ch.className = 'mono ' + tone(o.chg);
-    const lot = cfg(leg.symbol).lot; const T = yearsTo(leg.expiry); const iv = (o.iv > 0 ? o.iv : 13) / 100;
+    const lot = o.lot || cfg(leg.symbol).lot; const T = yearsTo(leg.expiry); const iv = (o.iv > 0 ? o.iv : 13) / 100;
     const g = bs(leg.type, c.spot, leg.strike, T, S.meta.riskFree, iv);
     const kv = (k, v) => [el('span', { class: 'k' }, term(k)), el('span', { class: 'v', text: v })];
     const be = leg.type === 'CE' ? leg.strike + o.ltp : leg.strike - o.ltp;
-    $('#drKv').replaceChildren(...kv(S.meta.replay ? 'Sell / buy fill' : 'Bid / ask', `${inr2.format(o.bid)} / ${inr2.format(o.ask)}`), ...kv('Implied vol', o.iv > 0 ? o.iv.toFixed(2) + '%' : 'not reported'), ...kv('Open interest', `${inr0.format(o.oi)} (${o.chgOi >= 0 ? '+' : ''}${compact.format(o.chgOi)} today)`), ...kv('Volume', inr0.format(o.vol) + (S.meta.replay && !o.vol ? ' (cannot trade today)' : '')),
+    $('#drKv').replaceChildren(...kv(S.meta.replay ? 'Sell / buy fill' : 'Bid / ask', `${inr2.format(o.bid)} / ${inr2.format(o.ask)}`), ...kv('Implied vol', o.iv > 0 ? o.iv.toFixed(2) + '%' : 'not reported'), ...kv('Open interest', inr0.format(o.oi) + (o.chgOi == null ? '' : ` (${o.chgOi >= 0 ? '+' : ''}${compact.format(o.chgOi)} today)`)), ...kv('Volume', inr0.format(o.vol) + (S.meta.replay && !o.vol ? ' (cannot trade today)' : '')),
       ...kv('Spot', inr2.format(c.spot)), ...kv('Cost of one lot', `${rs(o.ask * lot)} to buy`), ...kv('Breakeven at expiry (buyer)', inr2.format(be)), ...kv('Model price at this IV', '₹' + inr2.format(g.price)));
     $('#drGreeks').replaceChildren(...kv('Delta (per lot)', `${srs(g.delta * lot)} per point · ${g.delta.toFixed(2)}`), ...kv('Theta (per lot)', `${srs(g.theta * lot)} per day`), ...kv('Vega (per lot)', `${srs(g.vega * lot)} per vol point`), ...kv('Gamma', g.gamma.toFixed(5)));
     if (hasCandles(o.id)) { if (first || candleId !== o.id || (range === '1D' && ++n % 2 === 0)) await loadCandles(leg, first || candleId !== o.id, o.id); }

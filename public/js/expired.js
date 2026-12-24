@@ -13,13 +13,14 @@ export function panel() {
     el('div', { class: 'panel-h' }, el('h2', { text: 'Expired options' }), el('span', { class: 'note', text: 'Replay how a contract that has already expired actually traded.' })),
     el('div', { id: 'expBody' }, el('p', { class: 'note', text: 'Connect a provider that includes expired option history to load past contracts.' })));
   on('symbol', () => { if (S.tab === 'chain' && box.dataset.ready) load(); });
+  on('universe', () => { if (S.tab === 'chain') show(); });
   return box;
 }
 
 // Called when the Option chain tab is shown.
 export async function show() {
   if (S.meta.replay) { box.hidden = true; return; }
-  const st = S.quotes?.broker;
+  const st = S.meta.broker;
   if (!st?.capabilities?.expiredOptions) {
     $('#expBody').replaceChildren(el('p', { class: 'note', text: 'The selected provider does not include expired option history.' }));
     return;
@@ -28,11 +29,11 @@ export async function show() {
     $('#expBody').replaceChildren(el('p', { class: 'note', text: 'Connect the selected data provider with the Data button in the tab bar to use this.' }));
     return;
   }
-  if (state.symbol !== S.symbol) await load();
+  if (state.symbol !== S.symbol || state.provider !== st.provider) await load();
 }
 
 async function load() {
-  const my = ++seq; state.symbol = S.symbol; box.dataset.ready = '1';
+  const my = ++seq; state.symbol = S.symbol; state.provider = S.meta.broker?.provider; box.dataset.ready = '1';
   $('#expBody').replaceChildren(el('p', { class: 'note', text: 'Loading past expiries…' }));
   try {
     const [{ expiries }, daily] = await Promise.all([api(`/api/expired/expiries?symbol=${S.symbol}`), api(`/api/daily?symbol=${S.symbol}&days=730`).catch(() => ({ rows: [] }))]);

@@ -32,6 +32,7 @@ const LESSONS = [
       ['A call gives its buyer the right to buy at the strike; a put gives the right to sell at the strike. You do not have to use that right. If it is not useful by expiry, it can expire worthless.'],
       ['The buyer pays a ', b('premium'), ' up front for that right. The seller collects it, but must take the other side if the buyer exercises. Buying has a capped loss: the premium. Selling can have much larger losses, so brokers require margin.'],
       ['Exchange options trade in lots: one lot contains many units of the underlying. The playground shows both per-unit and per-lot amounts.'],
+      ['Options trade from 9:15 am to 3:45 pm. On expiry day the expiring index options stop at 3:30 pm and are settled against the average level of the index over the last half hour. This app does not receive that average, so it uses the index level it can see: close, but not exactly what an exchange would pay.'],
       ['Index options in this practice app settle in cash. Real stock options can require delivery of shares at expiry; this simulator settles stock options in cash to keep practice simple.'],
     ],
     tryIt: 'Switch between Buy and Sell in the playground. The contract is the same, but you pay or receive the premium and the risk changes sides. Change the strike to see which level the right is tied to.',
